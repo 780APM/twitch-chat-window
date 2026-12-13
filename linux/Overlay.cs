@@ -11,6 +11,7 @@ internal sealed class Overlay : ApplicationWindow
     private readonly ChatHistory history = new();
     private readonly Box controls = new(Orientation.Vertical, 7);
     private readonly Label status = LabelFor("Enter a Twitch username to start", "muted");
+    private readonly Label metrics = LabelFor("", "stream-metrics");
     private readonly Label lockedHint = LabelFor("Ctrl+Shift+F10 to unlock", "muted");
     private readonly Button pass = new("Click through");
     private readonly Button close = new("×");
@@ -40,7 +41,7 @@ internal sealed class Overlay : ApplicationWindow
         SkipPagerHint = false;
         KeepAbove = true;
         SetDefaultSize(WindowWidth, WindowHeight);
-        FocusInEvent += (_, _) => Unlock();
+        metrics.NoShowAll = true;
 
         using var css = new CssProvider();
         css.LoadFromData(Styles);
@@ -129,6 +130,7 @@ internal sealed class Overlay : ApplicationWindow
             args.RetVal = true;
         };
         footer.PackEnd(resize, false, false, 0);
+        root.PackStart(metrics, false, false, 0);
         root.PackStart(footer, false, false, 0);
 
         Destroyed += (_, _) =>
@@ -185,6 +187,7 @@ internal sealed class Overlay : ApplicationWindow
         }
         chat?.Dispose();
         chat = new TwitchChat(name);
+        metrics.Show();
         lastStatus = null;
         RefreshChat();
         if (refreshTimer == 0)
@@ -193,6 +196,8 @@ internal sealed class Overlay : ApplicationWindow
 
     private bool RefreshChat()
     {
+        var metricsText = chat.Metrics.Display(DateTimeOffset.UtcNow);
+        if (metrics.Text != metricsText) metrics.Text = metricsText;
         var current = chat.Status;
         if (current != lastStatus)
         {
@@ -224,10 +229,7 @@ internal sealed class Overlay : ApplicationWindow
             chatView.VisibleChildName = history.Count > 0 ? "chat" : "empty";
             feed.ScrollMarkOnscreen(end);
         }
-        if (current.State != ConnectionState.Unavailable)
-            return true;
-        refreshTimer = 0;
-        return false;
+        return true;
     }
 
     private static Label LabelFor(string text, string style)
@@ -251,6 +253,7 @@ internal sealed class Overlay : ApplicationWindow
         .overlay-card { background: #16151F; color: #F5F2FC; border-radius: 9px; padding: 8px; }
         .title { color: #D0B8FF; font-size: 16px; font-weight: bold; }
         .muted, .empty { color: #B7AFC6; }
+        .stream-metrics { color: #FFF1AD; background-color: #24212E; font-size: 15px; font-weight: bold; padding: 3px 8px; }
         .warning { color: #FFCB8C; }
         .live { color: #85E7B9; }
         .overlay-card entry, .overlay-card button { background: #2C283C; color: #F5F2FC; border-color: #493664; }

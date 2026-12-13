@@ -43,7 +43,6 @@ internal static class Program
         {
             if (overlay != null)
             {
-                overlay.Unlock();
                 overlay.Deiconify();
                 overlay.Present();
                 return;
@@ -66,7 +65,7 @@ internal static class Program
             };
             overlay.ShowAll();
             shortcut = GlobalShortcut.TryCreate(() => overlay?.Unlock());
-            overlay.SetUnlockHint(shortcut?.Hint ?? "Unlock from the taskbar");
+            overlay.SetUnlockHint(shortcut?.Hint ?? "Use launcher menu → Unlock overlay");
         };
         return ((GLib.Application)app).Run();
     }

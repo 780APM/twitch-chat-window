@@ -4,6 +4,8 @@
 
 A small Twitch chat overlay with adjustable opacity, free positioning and click-through mode.
 
+After connecting to a channel, the overlay shows broadcast uptime and the current viewer count, including in click-through mode. It checks the public channel name through [IVR](https://api.ivr.fi/) once a minute and updates the uptime clock between checks. Offline streams and unavailable metrics are labeled separately.
+
 ## Download
 
 Open the **[latest release](https://github.com/780APM/twitch-chat-window/releases/latest)** and choose your operating system:
@@ -21,7 +23,7 @@ GitHub also generates source-code archives automatically. You do not need those 
 4. Enter a Twitch username and connect. Drag the title to place the window anywhere, including across monitors. Drag the bottom-right grip to resize it.
 5. Choose **Click through** before returning to your game. Press **Ctrl+Shift+F10** to unlock the running overlay without restarting it or taking focus from your game.
 
-The Linux AppImage includes .NET, GTK 3 and their supporting libraries. It requires **KDE Plasma 6 or newer** on x86-64 Linux with glibc 2.35 or newer, including current Arch/CachyOS. A Wayland session also needs XWayland, which is normally already present on Plasma. The app can run in Plasma X11 sessions too. If a shortcut is already assigned elsewhere, change **Unlock overlay** under **Twitch Chat Window** in Plasma’s keyboard shortcut settings, or unlock through the taskbar.
+The Linux AppImage includes .NET, GTK 3 and their supporting libraries. It requires **KDE Plasma 6 or newer** on x86-64 Linux with glibc 2.35 or newer, including current Arch/CachyOS. A Wayland session also needs XWayland, which is normally already present on Plasma. The app can run in Plasma X11 sessions too. If a shortcut is already assigned elsewhere, change **Unlock overlay** under **Twitch Chat Window** in Plasma’s keyboard shortcut settings. You can also right-click the app launcher and choose **Unlock overlay**. Alt+Tab, taskbar restore and reopening the launcher all preserve the lock.
 
 The app stays above fullscreen Wayland and X11 games. On first launch it automatically adds a KDE window rule that raises only Twitch Chat Window above fullscreen windows. It keeps one movable window and one taskbar entry. **−** minimizes it and **×** quits.
 
@@ -49,6 +51,6 @@ On Linux, install the .NET 10 SDK and run `./linux/build.sh` to publish into `ou
 
 ## Publishing
 
-Update the version in `linux/TwitchChatWindow.Linux.csproj` and `linux/RELEASE-NOTES.md`, then push a matching version tag. GitHub Actions builds the AppImage on Ubuntu 22.04, tests the real AppImage on Arch KDE Wayland, builds Windows, and publishes exactly two application files after the checks pass. Checksums appear in the release notes rather than as another download.
+Set the shared Linux and Windows version in `VERSION`, update `linux/RELEASE-NOTES.md`, then push a matching version tag. GitHub Actions builds the AppImage on Ubuntu 22.04, tests the real AppImage on Arch KDE Wayland, builds Windows, and publishes exactly two application files after the checks pass. Checksums appear in the release notes rather than as another download.
 
 The [brand assets](branding/README.md) include the logo, wordmark and Windows icon.

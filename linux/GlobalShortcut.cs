@@ -20,7 +20,7 @@ internal sealed class GlobalShortcut : IDisposable
     private uint subscription;
     private bool registered;
 
-    public string Hint { get; private set; } = "Unlock from the taskbar";
+    public string Hint { get; private set; } = "Use launcher menu → Unlock overlay";
 
     private GlobalShortcut(Action unlock)
     {

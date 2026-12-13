@@ -210,12 +210,15 @@ with open(os.path.join(os.environ['SMOKE_RUNTIME'], 'overlay.log'), 'w') as log:
         assert x.XSendEvent(display, root, 0, (1 << 19) | (1 << 20), c.byref(event))
         x.XFlush(display)
         wait_for(lambda: atom('_NET_WM_STATE_HIDDEN') not in prop(window, '_NET_WM_STATE'), 'taskbar restore')
-        wait_for(lambda: input_rectangles() > 0, 'taskbar restore to unlock')
-        action('toggle-click-through')
-        wait_for(lambda: input_rectangles() == 0, 'click-through again')
+        wait_for(lambda: prop(root, '_NET_ACTIVE_WINDOW') == [window], 'overlay received focus')
+        time.sleep(.25)
+        assert input_rectangles() == 0, 'Focus automatically unlocked the overlay'
         subprocess.run([os.environ['SMOKE_EXECUTABLE']], check=True, timeout=10)
-        wait_for(lambda: input_rectangles() > 0, 'relaunch to unlock')
+        time.sleep(.25)
+        assert input_rectangles() == 0, 'Relaunch automatically unlocked the overlay'
         assert windows() == [window], 'Relaunch created another window'
+        action('unlock-overlay')
+        wait_for(lambda: input_rectangles() > 0, 'explicit launcher action unlock')
         action('quit')
         assert app.wait(timeout=10) == 0
         print('Single taskbar window, free movement, click-through, stacking above native Wayland and X11 fullscreen, global unlock, taskbar restore and quit passed.')

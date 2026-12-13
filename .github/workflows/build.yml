@@ -22,7 +22,7 @@ jobs:
       - name: Check release version
         if: startsWith(github.ref, 'refs/tags/')
         run: |
-          version=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' linux/TwitchChatWindow.Linux.csproj)
+          version=$(cat VERSION)
           test "$GITHUB_REF_NAME" = "v$version"
       - name: Install AppImage build dependencies
         run: |
@@ -94,5 +94,11 @@ jobs:
           printf '\n<details><summary>Download checksums (SHA-256)</summary>\n\n```text\n' >> /tmp/release-notes.md
           (cd release && sha256sum *) >> /tmp/release-notes.md
           printf '```\n</details>\n' >> /tmp/release-notes.md
-          gh release create "$RELEASE_TAG" release/* --verify-tag --latest \
-            --title "Twitch Chat Window $RELEASE_TAG" --notes-file /tmp/release-notes.md
+          # Owners can create the release draft under their own account before tagging.
+          if [[ $(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft 2>/dev/null) == true ]]; then
+            gh release upload "$RELEASE_TAG" release/* --clobber
+            gh release edit "$RELEASE_TAG" --draft=false --latest --notes-file /tmp/release-notes.md
+          else
+            gh release create "$RELEASE_TAG" release/* --verify-tag --latest \
+              --title "Twitch Chat Window $RELEASE_TAG" --notes-file /tmp/release-notes.md
+          fi

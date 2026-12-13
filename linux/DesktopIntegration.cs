@@ -45,7 +45,8 @@ internal static class DesktopIntegration
                 "Comment=Read live Twitch chat while you play\nExec=" + QuoteExec(installedImage) +
                 "\nIcon=" + icon.Replace("\\", "\\\\") +
                 "\nTerminal=false\nStartupNotify=true\nStartupWMClass=io.github._780APM.TwitchChatWindow\n" +
-                "Categories=Utility;\nKeywords=Twitch;Chat;Overlay;Streaming;\n";
+                "Categories=Utility;\nKeywords=Twitch;Chat;Overlay;Streaming;\nActions=Unlock;\n" +
+                "\n[Desktop Action Unlock]\nName=Unlock overlay\nExec=gapplication action io.github._780APM.TwitchChatWindow unlock-overlay\n";
             var staging = launcher + "." + Guid.NewGuid().ToString("N");
             try
             {

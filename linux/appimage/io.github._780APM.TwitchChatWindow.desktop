@@ -9,3 +9,8 @@ Terminal=false
 StartupNotify=true
 StartupWMClass=io.github._780APM.TwitchChatWindow
 Categories=Utility;
+Actions=Unlock;
+
+[Desktop Action Unlock]
+Name=Unlock overlay
+Exec=gapplication action io.github._780APM.TwitchChatWindow unlock-overlay

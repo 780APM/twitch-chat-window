@@ -13,7 +13,7 @@ fetch() {
     chmod +x "$destination"
 }
 fetch https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage \
-    "$tools_dir/linuxdeploy.AppImage" df908b19f1ed1cdafa79508d415aa12d6c56ce4d56d4149aa8c09286718706e5
+    "$tools_dir/linuxdeploy.AppImage" 36afdc02a991409fc418c110ecc23b1d0e89b792b437551d64a165c585efb0a1
 fetch https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage \
     "$tools_dir/appimagetool.AppImage" e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03
 fetch https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gtk/7a3fbc31a9e5075073ff8790f26effbac5f84453/linuxdeploy-plugin-gtk.sh \
@@ -77,6 +77,6 @@ fi
 cp "$root/linux/appimage/NATIVE-SOURCES.md" "$appdir/usr/share/doc/bundled-libraries/"
 cp "$root/linux/appimage/"*-LICENSE.txt "$appdir/usr/share/doc/bundled-libraries/"
 chmod -R a+rX "$appdir"
-ARCH=x86_64 "$tools_dir/appimagetool.AppImage" --no-appstream \
+VERSION="$(<"$root/VERSION")" ARCH=x86_64 "$tools_dir/appimagetool.AppImage" --no-appstream \
     --runtime-file "$tools_dir/runtime-x86_64" "$appdir" "$root/out/TwitchChatWindow-x86_64.AppImage"
 echo "AppImage: $root/out/TwitchChatWindow-x86_64.AppImage"

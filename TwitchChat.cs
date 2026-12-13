@@ -33,6 +33,8 @@ namespace TwitchChatWindow
         private readonly Queue<IrcLine> pending = new Queue<IrcLine>();
         private readonly Task worker;
         private volatile ChatStatus status;
+        private volatile StreamMetrics metrics = StreamMetrics.Loading;
+        public StreamMetrics Metrics { get { return metrics; } }
 
         public readonly string Channel;
         public ChatStatus Status { get { return status; } }
@@ -49,7 +51,8 @@ namespace TwitchChatWindow
         {
             Channel = channel;
             SetStatus(ConnectionState.Connecting, "Connecting to #" + channel + "...");
-            worker = Task.Run(() => RunAsync(stop.Token));
+            worker = Task.WhenAll(Task.Run(() => RunAsync(stop.Token)),
+                Task.Run(() => StreamMetrics.PollAsync(channel, value => metrics = value, stop.Token)));
         }
 
         public IrcLine[] Drain()

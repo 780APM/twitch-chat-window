@@ -3,11 +3,13 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>twitch-chat-window</AssemblyName>
-    <Version>1.4.0</Version>
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../VERSION').Trim())</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="tests/**/*.cs" />
     <Compile Include="../TwitchChat.cs" Link="TwitchChat.cs" />
+    <Compile Include="../StreamMetrics.cs" Link="StreamMetrics.cs" />
     <EmbeddedResource Include="../branding/mark.png" LogicalName="mark.png" />
     <PackageReference Include="GtkSharp" Version="3.24.24.95" />
   </ItemGroup>

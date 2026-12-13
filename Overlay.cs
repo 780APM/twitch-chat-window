@@ -8,7 +8,6 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Twitch Chat Window")]
 [assembly: AssemblyProduct("Twitch Chat Window")]
 [assembly: AssemblyDescription("An always-on-top Twitch chat overlay for Windows")]
-[assembly: AssemblyVersion("1.1.0.0")]
 
 namespace TwitchChatWindow
 {
@@ -27,6 +26,7 @@ namespace TwitchChatWindow
 
         private readonly Panel controls;
         private readonly Label status;
+        private readonly Label metrics;
         private readonly Label shortcut;
         private readonly Label empty;
         private readonly Label opacityLabel;
@@ -37,6 +37,7 @@ namespace TwitchChatWindow
         private readonly Icon appIcon;
         private readonly Bitmap brandMark;
         private readonly Font nameFont;
+        private readonly Font metricsFont;
         private readonly ToolTip tips = new ToolTip();
         private readonly Timer refresh = new Timer { Interval = 100 };
         private readonly ChatHistory history = new ChatHistory();
@@ -150,6 +151,15 @@ namespace TwitchChatWindow
             status.Padding = new Padding(7, 3, 4, 0);
             footer.Controls.Add(status);
 
+            metricsFont = new Font(Font.FontFamily, 11.25f, FontStyle.Bold);
+            metrics = MakeLabel("", Color.FromArgb(255, 241, 173), ContentAlignment.MiddleLeft);
+            metrics.Font = metricsFont;
+            metrics.BackColor = Color.FromArgb(36, 33, 46);
+            metrics.Dock = DockStyle.Top;
+            metrics.Padding = new Padding(8, 3, 8, 3);
+            metrics.Height = metrics.PreferredHeight;
+            metrics.Visible = false;
+
             var chatPanel = new Panel { Dock = DockStyle.Fill, BackColor = Surface, Padding = new Padding(9, 7, 5, 7) };
             feed = new RichTextBox
             {
@@ -170,7 +180,7 @@ namespace TwitchChatWindow
             chatPanel.Controls.Add(feed);
             chatPanel.Controls.Add(empty);
             empty.BringToFront();
-            Controls.AddRange(new Control[] { chatPanel, footer, controls, header });
+            Controls.AddRange(new Control[] { chatPanel, footer, metrics, controls, header });
             ResumeLayout(true);
 
             refresh.Tick += (sender, args) => RefreshChat();
@@ -232,6 +242,7 @@ namespace TwitchChatWindow
             if (chat != null)
                 chat.Dispose();
             chat = new TwitchChat(name);
+            metrics.Visible = true;
             lastStatus = null;
             RefreshChat();
             refresh.Start();
@@ -239,6 +250,8 @@ namespace TwitchChatWindow
 
         private void RefreshChat()
         {
+            string metricsText = chat.Metrics.Display(DateTimeOffset.UtcNow);
+            if (metrics.Text != metricsText) metrics.Text = metricsText;
             ChatStatus current = chat.Status;
             if (current != lastStatus)
             {
@@ -251,11 +264,7 @@ namespace TwitchChatWindow
 
             IrcLine[] lines = chat.Drain();
             if (lines.Length == 0)
-            {
-                if (current.State == ConnectionState.Unavailable)
-                    refresh.Stop();
                 return;
-            }
             int firstNew = history.Apply(lines);
             if (firstNew == 0)
                 feed.Clear();
@@ -341,6 +350,7 @@ namespace TwitchChatWindow
                 refresh.Dispose();
                 tips.Dispose();
                 nameFont.Dispose();
+                metricsFont.Dispose();
                 if (brandMark != null)
                     brandMark.Dispose();
                 if (appIcon != null)
