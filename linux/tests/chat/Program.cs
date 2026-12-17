@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 
+HistoryTests.Run();
+
 if (CultureInfo.GetCultureInfo("sv-SE").NumberFormat.NumberDecimalSeparator != ",")
     throw new Exception("Bundled ICU did not provide locale data.");
 using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };

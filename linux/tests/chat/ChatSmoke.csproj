@@ -4,4 +4,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>chat-smoke</AssemblyName>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../TwitchChat.cs" Link="TwitchChat.cs" />
+    <Compile Include="../../../StreamMetrics.cs" Link="StreamMetrics.cs" />
+  </ItemGroup>
 </Project>

@@ -23,6 +23,8 @@ namespace TwitchChatWindow
         private static readonly Color Warning = Color.FromArgb(255, 203, 140);
         private const string Shortcut = "Ctrl+Shift+F10";
         private const int HotkeyId = 1;
+        private const int VerticalScrollMessage = 0x0115;
+        private const int ScrollBottom = 7;
 
         private readonly Panel controls;
         private readonly Label status;
@@ -43,6 +45,8 @@ namespace TwitchChatWindow
         private readonly ChatHistory history = new ChatHistory();
         private TwitchChat chat;
         private ChatStatus lastStatus;
+        private double opacitySetting = 0.84;
+        private bool wasActive;
         private bool hotkeyRegistered;
         private bool clickThrough;
 
@@ -60,7 +64,7 @@ namespace TwitchChatWindow
             DoubleBuffered = true;
             BackColor = Background;
             ForeColor = Foreground;
-            Opacity = 0.84;
+            Opacity = opacitySetting;
             Padding = new Padding(8);
             ClientSize = new Size(400, 338);
             MinimumSize = new Size(350, 210);
@@ -135,7 +139,8 @@ namespace TwitchChatWindow
             };
             opacitySlider.ValueChanged += (sender, args) =>
             {
-                Opacity = opacitySlider.Value / 100.0;
+                opacitySetting = opacitySlider.Value / 100.0;
+                Opacity = opacitySetting;
                 opacityLabel.Text = "Opacity " + opacitySlider.Value + "%";
             };
             lockButton = MakeButton("Click through", Input, Accent);
@@ -169,6 +174,7 @@ namespace TwitchChatWindow
                 BorderStyle = BorderStyle.None,
                 Dock = DockStyle.Fill,
                 ReadOnly = true,
+                MaxLength = Int32.MaxValue,
                 DetectUrls = false,
                 Visible = false,
                 ScrollBars = RichTextBoxScrollBars.Vertical,
@@ -262,10 +268,31 @@ namespace TwitchChatWindow
                 ShowStatus(current.Text, color);
             }
 
-            IrcLine[] lines = chat.Drain();
-            if (lines.Length == 0)
-                return;
-            int firstNew = history.Apply(lines);
+            bool active = ActiveForm == this;
+            int firstNew = history.Update(chat.Drain(), active);
+            if (firstNew >= 0)
+                RenderChat(firstNew, active && wasActive);
+            else if (!active && wasActive && history.Count > 0)
+                ScrollToLatest();
+            wasActive = active;
+            double target = opacitySetting * history.Visibility;
+            if (Opacity != target)
+                Opacity = target;
+            refresh.Interval = history.Fading ? 16 : 100;
+        }
+
+        private void ScrollToLatest()
+        {
+            Native.SendMessage(feed.Handle, VerticalScrollMessage, new IntPtr(ScrollBottom), IntPtr.Zero);
+        }
+
+        private void RenderChat(int firstNew, bool reviewing)
+        {
+            const int getFirstVisibleLine = 0x00CE, scrollLines = 0x00B6;
+            bool keepPosition = reviewing && firstNew > 0 && !Native.AtBottom(feed.Handle);
+            int firstLine = keepPosition ?
+                Native.SendMessage(feed.Handle, getFirstVisibleLine, IntPtr.Zero, IntPtr.Zero).ToInt32() : 0;
+            int selection = feed.SelectionStart, length = feed.SelectionLength;
             if (firstNew == 0)
                 feed.Clear();
             for (int index = firstNew; index < history.Count; index++)
@@ -278,8 +305,14 @@ namespace TwitchChatWindow
             bool hasMessages = history.Count > 0;
             feed.Visible = hasMessages;
             empty.Visible = !hasMessages;
-            if (hasMessages)
-                feed.ScrollToCaret();
+            if (keepPosition)
+            {
+                feed.Select(selection, length);
+                int currentLine = Native.SendMessage(feed.Handle, getFirstVisibleLine, IntPtr.Zero, IntPtr.Zero).ToInt32();
+                Native.SendMessage(feed.Handle, scrollLines, IntPtr.Zero, new IntPtr(firstLine - currentLine));
+            }
+            else if (hasMessages)
+                ScrollToLatest();
         }
 
         private void AppendText(string text, Color color, Font font)
@@ -310,12 +343,33 @@ namespace TwitchChatWindow
                 return;
             clickThrough = !clickThrough;
             int style = Native.GetWindowLong(Handle, -20);
-            const int passInput = 0x20 | 0x08000000; // WS_EX_TRANSPARENT | WS_EX_NOACTIVATE
+            // Layered windows pass mouse input through with WS_EX_TRANSPARENT.
+            // Leave keyboard activation available for Alt+Tab and history.
+            const int passInput = 0x20;
             Native.SetWindowLong(Handle, -20, clickThrough ? style | passInput : style & ~passInput);
             controls.Visible = !clickThrough;
             close.Visible = !clickThrough;
             shortcut.Visible = clickThrough;
             shortcut.Text = clickThrough ? Shortcut + " to unlock" : "";
+        }
+
+        protected override bool ProcessCmdKey(ref Message message, Keys keys)
+        {
+            if (clickThrough && history.Count > 0)
+            {
+                int command;
+                switch (keys)
+                {
+                    case Keys.PageUp: command = 2; break;
+                    case Keys.PageDown: command = 3; break;
+                    case Keys.Home: command = 6; break;
+                    case Keys.End: command = ScrollBottom; break;
+                    default: return base.ProcessCmdKey(ref message, keys);
+                }
+                Native.SendMessage(feed.Handle, VerticalScrollMessage, new IntPtr(command), IntPtr.Zero);
+                return true;
+            }
+            return base.ProcessCmdKey(ref message, keys);
         }
 
         protected override void OnHandleCreated(EventArgs args)
@@ -393,6 +447,20 @@ namespace TwitchChatWindow
 
         private static class Native
         {
+            [StructLayout(LayoutKind.Sequential)]
+            private struct ScrollInfo
+            {
+                public int Size, Mask, Minimum, Maximum, Page, Position, TrackPosition;
+            }
+
+            public static bool AtBottom(IntPtr window)
+            {
+                const int vertical = 1, rangePageAndPosition = 7;
+                ScrollInfo info = new ScrollInfo { Size = Marshal.SizeOf(typeof(ScrollInfo)), Mask = rangePageAndPosition };
+                return !GetScrollInfo(window, vertical, ref info) || info.Position + info.Page >= info.Maximum;
+            }
+
+            [DllImport("user32.dll")] private static extern bool GetScrollInfo(IntPtr window, int bar, ref ScrollInfo info);
             [DllImport("user32.dll")] public static extern bool ReleaseCapture();
             [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
             [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr window, int index);

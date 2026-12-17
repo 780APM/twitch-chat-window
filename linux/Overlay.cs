@@ -9,6 +9,8 @@ internal sealed class Overlay : ApplicationWindow
     private const int WindowWidth = 400;
     private const int WindowHeight = 350;
     private readonly ChatHistory history = new();
+    private readonly Box root = new(Orientation.Vertical, 8) { BorderWidth = 8, Opacity = 0.84 };
+    private readonly ScrolledWindow scroller = new() { HscrollbarPolicy = PolicyType.Never };
     private readonly Box controls = new(Orientation.Vertical, 7);
     private readonly Label status = LabelFor("Enter a Twitch username to start", "muted");
     private readonly Label metrics = LabelFor("", "stream-metrics");
@@ -25,10 +27,14 @@ internal sealed class Overlay : ApplicationWindow
     private readonly Stack chatView = new();
     private readonly TextTag timestamp = new("timestamp") { Foreground = "#B7AFC6" };
     private readonly TextTag sender = new("sender") { Foreground = "#D0B8FF", Weight = Pango.Weight.Bold };
-    private readonly TextMark end;
     private TwitchChat chat;
     private ChatStatus lastStatus;
     private uint refreshTimer;
+    private uint refreshInterval = 100;
+    private double opacitySetting = 0.84;
+    private bool fadedOut;
+    private bool wasActive;
+    private bool followChat = true;
     private bool clickThrough;
 
     public Overlay(Application app) : base(app)
@@ -48,7 +54,6 @@ internal sealed class Overlay : ApplicationWindow
         StyleContext.AddProviderForScreen(Screen, css, 600);
         StyleContext.AddClass("overlay-window");
 
-        var root = new Box(Orientation.Vertical, 8) { BorderWidth = 8, Opacity = 0.84 };
         root.StyleContext.AddClass("overlay-card");
         Add(root);
 
@@ -93,7 +98,8 @@ internal sealed class Overlay : ApplicationWindow
         opacity.TooltipText = "Overlay opacity";
         opacity.ValueChanged += (_, _) =>
         {
-            root.Opacity = opacity.Value / 100;
+            opacitySetting = opacity.Value / 100;
+            root.Opacity = opacitySetting;
             opacityText.Text = $"Opacity {opacity.Value:0}%";
         };
         pass.TooltipText = "Press Ctrl+Shift+F10 to unlock the running overlay.";
@@ -108,9 +114,13 @@ internal sealed class Overlay : ApplicationWindow
 
         feed.Buffer.TagTable.Add(timestamp);
         feed.Buffer.TagTable.Add(sender);
-        end = feed.Buffer.CreateMark(null, feed.Buffer.EndIter, false);
-        var scroller = new ScrolledWindow { HscrollbarPolicy = PolicyType.Never, VscrollbarPolicy = PolicyType.Automatic };
         scroller.Add(feed);
+        // GTK measures wrapped lines after insertion, sometimes over several frames.
+        scroller.Vadjustment.Changed += (_, _) =>
+        {
+            if (followChat)
+                ScrollToLatest();
+        };
         var empty = new Label("Messages appear here as they’re posted.");
         empty.StyleContext.AddClass("empty");
         chatView.AddNamed(empty, "empty");
@@ -158,15 +168,51 @@ internal sealed class Overlay : ApplicationWindow
         close.Visible = !enabled;
         minimize.Visible = !enabled;
         lockedHint.Visible = enabled;
-        WindowPlatform.SetClickThrough(this, enabled);
+        UpdateInputRegion();
+    }
+
+    private void UpdateInputRegion()
+    {
+        WindowPlatform.SetClickThrough(this, clickThrough || fadedOut);
         // Hiding controls queues GTK layout work which can rebuild the native
         // input region. Apply it again once that work has completed.
         GLib.Idle.Add(() =>
         {
-            if (IsRealized && clickThrough == enabled)
-                WindowPlatform.SetClickThrough(this, enabled);
+            if (IsRealized)
+                WindowPlatform.SetClickThrough(this, clickThrough || fadedOut);
             return false;
         });
+    }
+
+    protected override bool OnKeyPressEvent(Gdk.EventKey key)
+    {
+        if (clickThrough && history.Count > 0)
+        {
+            var scroll = scroller.Vadjustment;
+            switch (key.Key)
+            {
+                case Gdk.Key.Page_Up: scroll.Value -= scroll.PageIncrement; break;
+                case Gdk.Key.Page_Down: scroll.Value += scroll.PageIncrement; break;
+                case Gdk.Key.Home: scroll.Value = scroll.Lower; break;
+                case Gdk.Key.End: ScrollToLatest(); break;
+                default: return base.OnKeyPressEvent(key);
+            }
+            followChat = AtBottom();
+            return true;
+        }
+        return base.OnKeyPressEvent(key);
+    }
+
+    private bool AtBottom()
+    {
+        var scroll = scroller.Vadjustment;
+        return scroll.Value + scroll.PageSize >= scroll.Upper - 2;
+    }
+
+    private void ScrollToLatest()
+    {
+        var scroll = scroller.Vadjustment;
+        scroll.Value = scroll.Upper - scroll.PageSize;
     }
 
     private void ConnectChannel()
@@ -191,10 +237,21 @@ internal sealed class Overlay : ApplicationWindow
         lastStatus = null;
         RefreshChat();
         if (refreshTimer == 0)
-            refreshTimer = GLib.Timeout.Add(100, RefreshChat);
+            refreshTimer = GLib.Timeout.Add(refreshInterval, Tick);
     }
 
-    private bool RefreshChat()
+    private bool Tick()
+    {
+        RefreshChat();
+        uint interval = history.Fading ? 16u : 100u;
+        if (interval == refreshInterval)
+            return true;
+        refreshInterval = interval;
+        refreshTimer = GLib.Timeout.Add(interval, Tick);
+        return false;
+    }
+
+    private void RefreshChat()
     {
         var metricsText = chat.Metrics.Display(DateTimeOffset.UtcNow);
         if (metrics.Text != metricsText) metrics.Text = metricsText;
@@ -211,10 +268,11 @@ internal sealed class Overlay : ApplicationWindow
             SetStatus(current.Text, style);
         }
 
-        var lines = chat.Drain();
-        if (lines.Length > 0)
+        bool active = IsActive;
+        int firstNew = history.Update(chat.Drain(), active);
+        if (firstNew >= 0)
         {
-            int firstNew = history.Apply(lines);
+            followChat = !active || !wasActive || firstNew == 0 || AtBottom();
             var buffer = feed.Buffer;
             if (firstNew == 0)
                 buffer.Text = "";
@@ -227,9 +285,24 @@ internal sealed class Overlay : ApplicationWindow
                 buffer.InsertWithTags(ref cursor, message.Text + "\n", Array.Empty<TextTag>());
             }
             chatView.VisibleChildName = history.Count > 0 ? "chat" : "empty";
-            feed.ScrollMarkOnscreen(end);
+            if (followChat)
+                ScrollToLatest();
         }
-        return true;
+        else if (!active && wasActive && history.Count > 0)
+        {
+            followChat = true;
+            ScrollToLatest();
+        }
+        wasActive = active;
+
+        double target = opacitySetting * history.Visibility;
+        if (Math.Abs(root.Opacity - target) > 0.5 / 255)
+            root.Opacity = target;
+        if (fadedOut != (history.Visibility == 0))
+        {
+            fadedOut = history.Visibility == 0;
+            UpdateInputRegion();
+        }
     }
 
     private static Label LabelFor(string text, string style)

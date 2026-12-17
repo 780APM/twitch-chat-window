@@ -4,6 +4,10 @@
 
 A small Twitch chat overlay with adjustable opacity, free positioning and click-through mode.
 
+After you connect and switch back to your game, the overlay stays hidden until a chat message arrives. Each new message restarts a **30-second** reading period. When chat goes quiet, the whole window fades away, including the header and stream metrics. The next message brings it back at your chosen opacity without taking focus.
+
+Use **Alt+Tab** to review the current channel’s chat. The window stays visible while focused. With click-through locked, use **Page Up** and **Page Down** to scroll, **Home** for the first message and **End** for the latest. Switching back to your game resumes the original timer and keeps the lock in place. History stays in memory until you switch channels or quit. Moderated messages are removed.
+
 After connecting to a channel, the overlay shows broadcast uptime and the current viewer count, including in click-through mode. It checks the public channel name through [IVR](https://api.ivr.fi/) once a minute and updates the uptime clock between checks. Offline streams and unavailable metrics are labeled separately.
 
 ## Download

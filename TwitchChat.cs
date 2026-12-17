@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net.WebSockets;
@@ -188,11 +189,7 @@ namespace TwitchChatWindow
                         if (line.Command == "PRIVMSG" || line.Command == "CLEARMSG" || line.Command == "CLEARCHAT")
                         {
                             lock (pending)
-                            {
-                                if (pending.Count == 512)
-                                    pending.Dequeue();
                                 pending.Enqueue(line);
-                            }
                         }
                     }
                     if (joined)
@@ -279,14 +276,34 @@ namespace TwitchChatWindow
 
     internal sealed class ChatHistory
     {
+        private const long QuietMilliseconds = 30000;
+        private const long FadeMilliseconds = 400;
+        private const int LiveRows = 200;
         private readonly List<ChatMessage> messages = new List<ChatMessage>();
+        private readonly Stopwatch clock = Stopwatch.StartNew();
+        private int firstVisible;
+        private long? fadeStart;
+        private bool wasFocused;
 
-        public int Count { get { return messages.Count; } }
-        public ChatMessage this[int index] { get { return messages[index]; } }
-        public void Clear() { messages.Clear(); }
+        public int Count { get { return messages.Count - firstVisible; } }
+        public ChatMessage this[int index] { get { return messages[firstVisible + index]; } }
+        public double Visibility { get; private set; }
+        public bool Fading { get { return fadeStart.HasValue && Visibility > 0; } }
 
-        // Return the first row to render. A removal requires rebuilding the text buffer.
-        public int Apply(IrcLine[] lines)
+        public void Clear()
+        {
+            messages.Clear();
+            firstVisible = 0;
+            fadeStart = null;
+        }
+
+        public int Update(IrcLine[] lines, bool focused)
+        {
+            return Update(lines, focused, clock.ElapsedMilliseconds);
+        }
+
+        // Return the first visible row to append, 0 to rebuild, or -1 for no text change.
+        public int Update(IrcLine[] lines, bool focused, long now)
         {
             int firstNew = messages.Count;
             foreach (IrcLine line in lines)
@@ -294,7 +311,7 @@ namespace TwitchChatWindow
                 switch (line.Command)
                 {
                     case "PRIVMSG":
-                        messages.Add(new ChatMessage(line));
+                        messages.Add(new ChatMessage(line, now));
                         break;
                     case "CLEARMSG":
                         string id = line.Tag("target-msg-id");
@@ -313,12 +330,47 @@ namespace TwitchChatWindow
                         break;
                 }
             }
-            if (messages.Count > 240)
+            bool focusChanged = focused != wasFocused;
+            UpdateVisibility(focused, now);
+            wasFocused = focused;
+            if (lines.Length == 0 && !focusChanged)
+                return -1;
+
+            // Only the background view is capped. Rebuild it on focus changes,
+            // moderation or a large burst, and otherwise append incrementally.
+            int start = firstVisible;
+            if (focused)
+                start = 0;
+            else if (focusChanged || firstNew == 0 || Count > LiveRows + 40)
+                start = LiveStart();
+            else if (firstNew < messages.Count && now - messages[firstNew - 1].ReceivedAt >= QuietMilliseconds)
+                start = firstNew;
+
+            if (start != firstVisible || firstNew == 0)
             {
-                messages.RemoveRange(0, messages.Count - 200);
-                firstNew = 0;
+                firstVisible = start;
+                return 0;
             }
-            return firstNew;
+            return firstNew == messages.Count ? -1 : firstNew - start;
+        }
+
+        private int LiveStart()
+        {
+            int start = Math.Max(0, messages.Count - 1);
+            while (start > 0 && messages.Count - start < LiveRows &&
+                messages[start].ReceivedAt - messages[start - 1].ReceivedAt < QuietMilliseconds)
+                start--;
+            return start;
+        }
+
+        private void UpdateVisibility(bool focused, long now)
+        {
+            long expires = messages.Count > 0 ? messages[messages.Count - 1].ReceivedAt + QuietMilliseconds : now;
+            if (focused || now < expires)
+                fadeStart = null;
+            else if (!fadeStart.HasValue)
+                fadeStart = wasFocused ? now : expires;
+            Visibility = fadeStart.HasValue ? Math.Max(0, 1 - (now - fadeStart.Value) / (double)FadeMilliseconds) : 1;
         }
     }
 
@@ -329,9 +381,11 @@ namespace TwitchChatWindow
         public readonly string Name;
         public readonly string Text;
         public readonly string Time;
+        public readonly long ReceivedAt;
 
-        public ChatMessage(IrcLine line)
+        public ChatMessage(IrcLine line, long receivedAt)
         {
+            ReceivedAt = receivedAt;
             Id = line.Tag("id");
             Login = line.Login;
             string displayName = line.Tag("display-name");
